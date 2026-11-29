@@ -21,11 +21,38 @@ interface ShakaPlayerOverlayProps {
   channel: ChannelItem | null;
   channelsPool: ChannelItem[];
   isFavorite: boolean;
+  relayUrl?: string;
   onClose: () => void;
   onSelectChannel: (ch: ChannelItem) => void;
   onZap: (delta: number) => void;
   onToggleFavorite: (uid: string) => void;
   onOpenInfo: (ch: ChannelItem) => void;
+  onOpenRelaySettings?: () => void;
+}
+
+/* Hosts that allow browser Origin + Access-Control-Allow-Origin: * + ?__hdnea__ query directly
+   (bypasses Cloudflare Worker HTTP 450 geo/ASN blocks on Lovable!). */
+const DIRECT_CORS_HOSTS = new Set([
+  'jiotvpllive.cdn.jio.com',
+  'nw18live.cdn.jio.com',
+  'times-ott-live.akamaized.net',
+  'live-dangal.akamaized.net',
+  'live-dangal2.akamaized.net',
+  'mumt04.tangotv.in',
+  'mumt03.tangotv.in',
+  'eros-blywdcnm.cdn.runn.tv',
+  'eros-entrtnmnt.cdn.runn.tv',
+  'cdn.pishow.tv',
+]);
+
+function supportsDirectCors(uri: string): boolean {
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== 'https:') return false;
+    return DIRECT_CORS_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 const ZOOM_STEPS: Array<{ mode: ZoomMode; label: string; cls: string }> = [
@@ -56,11 +83,13 @@ export function ShakaPlayerOverlay({
   channel,
   channelsPool,
   isFavorite,
+  relayUrl,
   onClose,
   onSelectChannel,
   onZap,
   onToggleFavorite,
   onOpenInfo,
+  onOpenRelaySettings,
 }: ShakaPlayerOverlayProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const areaRef = useRef<HTMLDivElement | null>(null);
@@ -377,18 +406,39 @@ export function ShakaPlayerOverlay({
       }
       player.configure(cfg);
 
-      // Route all upstream requests through /api/public/proxy (friendly-hello Indian CDN proxy)
+      // Smart Hybrid Transport:
+      // 1) CORS-open HTTPS hosts (jiotvpllive, nw18live, times-ott, dangal, etc.) play DIRECTLY
+      //    from the browser using ?__hdnea__=... query token (zero datacenter 450 blocks!)
+      // 2) Origin-restricted / non-CORS hosts (jiotvmblive, etc.) route through user Custom Relay
+      //    if configured, otherwise /api/public/proxy?raw=1 (works on VPS/localhost or INDIAN_PROXY_URL).
       const uaParam =
         channel.user_agent && channel.user_agent !== 'Premium Plugx'
           ? `&ua=${encodeURIComponent(channel.user_agent)}`
           : '';
-      const cookieParam = channel.cookie ? `&cookie=${encodeURIComponent(channel.cookie)}` : '';
+      const rawCkVal = (channel.cookie || '').replace(/^__hdnea__=/i, '').trim();
+      const fullCkStr = rawCkVal ? `__hdnea__=${rawCkVal}` : '';
+      const cookieParam = fullCkStr ? `&cookie=${encodeURIComponent(fullCkStr)}` : '';
+      const customRelay = (relayUrl || '').trim();
 
       const net = player.getNetworkingEngine();
       net.registerRequestFilter((_type, request) => {
         const uri = request.uris[0] ?? '';
         if (!uri || uri.includes('/api/public/proxy') || uri.includes('/api/proxy')) return;
-        if (/^https?:\/\//i.test(uri)) {
+        if (customRelay && uri.startsWith(customRelay)) return;
+        if (!/^https?:\/\//i.test(uri)) return;
+
+        if (!customRelay && supportsDirectCors(uri)) {
+          if (fullCkStr && !uri.includes('__hdnea__=') && !uri.includes('hdnea=')) {
+            const sep = uri.includes('?') ? '&' : '?';
+            request.uris[0] = `${uri}${sep}${fullCkStr}`;
+          }
+          return;
+        }
+
+        if (customRelay) {
+          const sep = customRelay.includes('?') ? '&' : '?';
+          request.uris[0] = `${customRelay}${sep}ck=${encodeURIComponent(rawCkVal)}${uaParam}&url=${encodeURIComponent(uri)}`;
+        } else {
           request.uris[0] = `/api/public/proxy?raw=1${cookieParam}${uaParam}&u=${encodeURIComponent(uri)}`;
         }
       });
@@ -408,6 +458,20 @@ export function ShakaPlayerOverlay({
       player.addEventListener('error', (event) => {
         if (seq !== seqRef.current) return;
         const err = event.detail ?? {};
+        const httpStatus = Array.isArray(err.data) ? Number(err.data[1]) : 0;
+        if (httpStatus === 450) {
+          const msg450 =
+            'HTTP 450: Jio MBLive CDN blocks Cloudflare Worker IPs. Set an Indian/PHP Relay URL (Relay button) or play PL/HLS channels.';
+          setStatusText(msg450);
+          setLoadText(msg450);
+          toast.error('Cloudflare Worker IP blocked (HTTP 450) on jiotvmblive', {
+            action: onOpenRelaySettings
+              ? { label: 'Set Relay', onClick: () => onOpenRelaySettings() }
+              : undefined,
+          });
+          wakeUi(6000);
+          return;
+        }
         setStatusText(`Error [${err.code ?? 'ERR'}]: ${err.message ?? 'Stream error'}`);
         wakeUi(4500);
 
@@ -474,12 +538,20 @@ export function ShakaPlayerOverlay({
             }
           }, 450);
         })
-        .catch((err: { code?: number; message?: string }) => {
+        .catch((err: { code?: number; message?: string; data?: unknown[] }) => {
           if (seq !== seqRef.current) return;
-          setLoadText(
-            `Failed [${err?.code ?? 'ERR'}]: ${err?.message ?? 'Stream unavailable'}`,
-          );
-          setStatusText(`Error: ${err?.message ?? err?.code ?? 'Failed'}`);
+          const httpSt = Array.isArray(err?.data) ? Number(err.data[1]) : 0;
+          if (httpSt === 450) {
+            const msg450 =
+              'HTTP 450: Jio MBLive CDN blocks Cloudflare Worker IPs. Set a Custom Indian Relay URL in top bar or play BTS/HLS channels.';
+            setLoadText(msg450);
+            setStatusText(msg450);
+          } else {
+            setLoadText(
+              `Failed [${err?.code ?? 'ERR'}]: ${err?.message ?? 'Stream unavailable'}`,
+            );
+            setStatusText(`Error: ${err?.message ?? err?.code ?? 'Failed'}`);
+          }
           wakeUi(6000);
         });
 

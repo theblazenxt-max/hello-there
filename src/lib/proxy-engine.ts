@@ -302,8 +302,8 @@ export async function handleProxy(request: Request): Promise<Response> {
     headers.set('Cookie', cleanCookie);
   }
 
-  // Forward verified Indian client IP if edge request came from India
-  const inIp = indianForwardedIp(request);
+  // Forward verified Indian client IP only when explicitly opted-in via FORWARD_CLIENT_IP=1
+  const inIp = envVar('FORWARD_CLIENT_IP') === '1' ? indianForwardedIp(request) : null;
   if (inIp) {
     headers.set('X-Forwarded-For', inIp);
     headers.set('X-Real-IP', inIp);
@@ -367,10 +367,11 @@ export async function handleProxy(request: Request): Promise<Response> {
         const timer = setTimeout(() => ac.abort(), timeoutMs);
         try {
           const fetchTarget =
-            relayPrefix && isJioHost(currentUrl.hostname)
+            relayPrefix && (isJioHost(currentUrl.hostname) || p.get('force_relay') === '1')
               ? relayPrefix +
                 encodeURIComponent(currentUrl.toString()) +
-                (cookie ? '&ck=' + encodeURIComponent(cookie) : '')
+                (cookie ? '&ck=' + encodeURIComponent(cookie) + '&cookie=' + encodeURIComponent(cookie) : '') +
+                (identity.ua ? '&ua=' + encodeURIComponent(identity.ua) : '')
               : currentUrl.toString();
 
           const res = await fetch(fetchTarget, {
@@ -415,7 +416,7 @@ export async function handleProxy(request: Request): Promise<Response> {
     }
     if (
       upstream &&
-      (upstream.status === 401 || upstream.status === 403) &&
+      (upstream.status === 401 || upstream.status === 403 || upstream.status === 450) &&
       variantIdx < variants.length - 1
     ) {
       await upstream.body?.cancel().catch(() => {});

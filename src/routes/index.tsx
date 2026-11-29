@@ -13,6 +13,7 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Server,
   Star,
   Tv,
   Waves,
@@ -67,6 +68,16 @@ function IndexPage() {
   const [activeChannel, setActiveChannel] = useState<ChannelItem | null>(null);
   const [infoChannel, setInfoChannel] = useState<ChannelItem | null>(null);
   const [syncingForce, setSyncingForce] = useState(false);
+  const [relayUrl, setRelayUrl] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem('plugxjio_relay_url') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [relayModalOpen, setRelayModalOpen] = useState(false);
+  const [relayDraft, setRelayDraft] = useState('');
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -314,6 +325,23 @@ function IndexPage() {
                   : `${allChannels.length} Ch \u2022 ${data?.source === 'live' ? 'Live' : `Cached (${data?.cache_age ?? 0}s)`}`}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRelayDraft(relayUrl);
+                setRelayModalOpen(true);
+              }}
+              title="Configure Indian / PHP Proxy Relay (for jiotvmblive on Cloudflare Workers)"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                relayUrl
+                  ? 'border-[#00ff884d] bg-[#00ff8814] text-[#00ff88]'
+                  : 'border-[#1a1a34] bg-[#0c0c1b] text-[#e2e5ff] hover:border-[#00ddff] hover:text-[#00ddff]'
+              }`}
+            >
+              <Server className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{relayUrl ? 'Relay On' : 'Relay'}</span>
+            </button>
 
             <button
               type="button"
@@ -581,16 +609,99 @@ function IndexPage() {
         onPlay={handlePlayChannel}
       />
 
+      {/* RELAY SETTINGS MODAL */}
+      {relayModalOpen && (
+        <div
+          className="fixed inset-0 z-[10050] flex items-center justify-center bg-[#020208cc] p-4 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRelayModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#272748] bg-[#070712] p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between border-b border-[#1a1a34] pb-3">
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-white">
+                <Server className="h-4 w-4 text-[#00ddff]" /> Indian Proxy Relay Settings
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRelayModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1a1a34] bg-[#0c0c1b] text-[#e2e5ff] hover:border-[#00ddff]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs leading-relaxed text-[#7b7eb8]">
+              Jio&apos;s <code className="text-[#00ddff]">jiotvmblive.cdn.jio.com</code> returns{' '}
+              <strong className="text-[#ff4b68]">HTTP 450</strong> to Cloudflare Worker edge IPs
+              (while <code className="text-[#00ff88]">jiotvpllive</code> &amp;{' '}
+              <code className="text-[#00ff88]">nw18live</code> play directly). To stream MBLive
+              channels through Lovable, enter your PHP/Node relay endpoint (e.g.{' '}
+              <code className="text-[#e2e5ff]">https://your-host/api.php?action=proxy</code>) or
+              set <code className="text-[#e2e5ff]">INDIAN_PROXY_URL</code> in project secrets.
+            </p>
+            <input
+              type="url"
+              value={relayDraft}
+              onChange={(e) => setRelayDraft(e.target.value)}
+              placeholder="https://premiumplugx.com/.../api.php?action=proxy"
+              className="mb-4 w-full rounded-xl border border-[#1a1a34] bg-[#0c0c1b] px-3 py-2.5 font-mono text-xs text-white outline-none focus:border-[#00ddff]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRelayDraft('');
+                  setRelayUrl('');
+                  try {
+                    localStorage.removeItem('plugxjio_relay_url');
+                  } catch {
+                    /* ignore */
+                  }
+                  setRelayModalOpen(false);
+                  toast.info('Cleared custom relay');
+                }}
+                className="rounded-xl border border-[#1a1a34] bg-[#0c0c1b] px-3.5 py-2 text-xs font-bold text-[#e2e5ff] hover:border-[#ff2244]"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = relayDraft.trim();
+                  setRelayUrl(cleaned);
+                  try {
+                    if (cleaned) localStorage.setItem('plugxjio_relay_url', cleaned);
+                    else localStorage.removeItem('plugxjio_relay_url');
+                  } catch {
+                    /* ignore */
+                  }
+                  setRelayModalOpen(false);
+                  toast.success(cleaned ? 'Custom relay saved!' : 'Custom relay cleared');
+                }}
+                className="rounded-xl bg-[#00ddff] px-4 py-2 text-xs font-extrabold text-[#03030a] hover:opacity-90"
+              >
+                Save Relay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* UNIFIED SHAKA PLAYER */}
       <ShakaPlayerOverlay
         channel={activeChannel}
         channelsPool={filteredChannels.length ? filteredChannels : allChannels}
         isFavorite={activeChannel ? favSet.has(activeChannel.uid) : false}
+        relayUrl={relayUrl}
         onClose={() => setActiveChannel(null)}
         onSelectChannel={handlePlayChannel}
         onZap={handleZap}
         onToggleFavorite={toggleFavorite}
         onOpenInfo={setInfoChannel}
+        onOpenRelaySettings={() => {
+          setRelayDraft(relayUrl);
+          setRelayModalOpen(true);
+        }}
       />
     </div>
   );
