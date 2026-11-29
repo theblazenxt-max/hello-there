@@ -106,7 +106,7 @@ function identityFor(host: string, ua: string, ref: string, origin: string): Ide
   // JioTV live Akamai/BPK CDNs return 403 when browser Referer/Origin are sent — use okhttp/4.2.2 without them
   if (isJioTvCdnHost(host)) {
     return {
-      ua: ua && ua !== 'Premium Plugx' ? ua : JIOTV_MOBILE_UA,
+      ua: ua && ua !== 'Premium Plugx' && ua !== '@shoebbro' ? ua : JIOTV_MOBILE_UA,
       referer: ref || undefined,
       origin: origin || undefined,
       skipBrowserHeaders: !ref && !origin,
@@ -336,7 +336,7 @@ export async function handleProxy(request: Request): Promise<Response> {
   let lastError = '';
   const hops: string[] = [];
 
-  const userPinned = p.get('ua') && p.get('ua') !== 'Premium Plugx';
+  const userPinned = p.get('ua') && p.get('ua') !== 'Premium Plugx' && p.get('ua') !== '@shoebbro';
   const variants: Array<(h: Headers) => void> = [() => {}];
   if (!userPinned) {
     variants.push((h) => {

@@ -22,7 +22,7 @@ export function StreamInfoModal({ channel, onClose, onPlay }: StreamInfoModalPro
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const proxyParams = new URLSearchParams({ u: channel.mpd_url });
   if (channel.cookie) proxyParams.set('cookie', channel.cookie);
-  if (channel.user_agent && channel.user_agent !== 'Premium Plugx') {
+  if (channel.user_agent && channel.user_agent !== 'Premium Plugx' && channel.user_agent !== '@shoebbro') {
     proxyParams.set('ua', channel.user_agent);
   }
   const proxiedUrl = `${origin}/api/public/proxy?${proxyParams.toString()}`;

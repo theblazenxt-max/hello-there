@@ -35,6 +35,8 @@ interface ShakaPlayerOverlayProps {
 const DIRECT_CORS_HOSTS = new Set([
   'jiotvpllive.cdn.jio.com',
   'nw18live.cdn.jio.com',
+  'times-live-jio.vgcdn.net',
+  'sflex.fun',
   'times-ott-live.akamaized.net',
   'live-dangal.akamaized.net',
   'live-dangal2.akamaized.net',
@@ -412,7 +414,9 @@ export function ShakaPlayerOverlay({
       // 2) Origin-restricted / non-CORS hosts (jiotvmblive, etc.) route through user Custom Relay
       //    if configured, otherwise /api/public/proxy?raw=1 (works on VPS/localhost or INDIAN_PROXY_URL).
       const uaParam =
-        channel.user_agent && channel.user_agent !== 'Premium Plugx'
+        channel.user_agent &&
+        channel.user_agent !== 'Premium Plugx' &&
+        channel.user_agent !== '@shoebbro'
           ? `&ua=${encodeURIComponent(channel.user_agent)}`
           : '';
       const rawCkVal = (channel.cookie || '').replace(/^__hdnea__=/i, '').trim();
