@@ -5,7 +5,7 @@ import type {
   RawApiChannel,
 } from '@/types/tv';
 
-export const UPSTREAM_CHANNELS_API = 'https://plugxstb.bmera5952.workers.dev/';
+export const UPSTREAM_CHANNELS_API = 'https://stbtrgh.bmera5952.workers.dev/';
 const CACHE_TTL_SEC = 300; // 5 minutes
 
 let memoryCache: ChannelsApiResponse | null = null;

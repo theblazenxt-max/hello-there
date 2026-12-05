@@ -1,11 +1,12 @@
 import { memo, useState } from 'react';
-import { Info, Play, Star } from 'lucide-react';
+import { Eye, Info, Play, Star } from 'lucide-react';
 import type { ChannelItem } from '@/types/tv';
 
 interface ChannelCardProps {
   channel: ChannelItem;
   isFavorite: boolean;
   isPlaying: boolean;
+  viewers: number;
   listView?: boolean;
   onPlay: (ch: ChannelItem) => void;
   onToggleFav: (uid: string) => void;
@@ -16,6 +17,7 @@ export const ChannelCard = memo(function ChannelCard({
   channel,
   isFavorite,
   isPlaying,
+  viewers,
   onPlay,
   onToggleFav,
   onOpenInfo,
@@ -81,6 +83,15 @@ export const ChannelCard = memo(function ChannelCard({
               </span>
             ) : null}
             <span className="font-mono text-[10px] text-[#464875]">#{channel.id}</span>
+            {viewers > 0 && (
+              <span
+                className="inline-flex items-center gap-1 rounded border border-[#ff224455] bg-[#ff224418] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#ff4b68]"
+                title={`${viewers} watching now`}
+              >
+                <Eye className="h-3 w-3" />
+                {viewers}
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Live viewer counts and the trending list come from one shared Lovable Cloud Realtime presence room (`src/hooks/use-live-viewers.ts`), keyed by channel `id`; no table stores viewers. Why: counts must drop the moment a tab closes, and `uid` shifts when the channel feed reorders.
+- Counting logic stays in pure functions in `src/lib/live-viewers.ts` with tests in `src/test/`. Why: the hook needs a live connection and cannot be unit-tested.

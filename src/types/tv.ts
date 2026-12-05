@@ -2,7 +2,7 @@ export type StreamFormat = 'dash' | 'hls';
 
 export type LibraryMode = 'all' | 'fav' | 'recent' | 'hd' | 'drm' | 'hls';
 
-export type SortMode = 'default' | 'name' | 'hd' | 'id';
+export type SortMode = 'default' | 'name' | 'hd' | 'id' | 'viewers';
 
 export type ZoomMode = 'fit' | 'fill' | 'cover' | 'zoom';
 

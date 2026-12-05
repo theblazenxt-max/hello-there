@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   Download,
+  Eye,
+  Flame,
   Film,
   Folder,
   History,
@@ -13,8 +15,11 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Send,
   Server,
+  Shuffle,
   Star,
+  Trash2,
   Tv,
   Waves,
   X,
@@ -24,6 +29,8 @@ import { toast } from 'sonner';
 import { ChannelCard } from '@/components/ChannelCard';
 import { ShakaPlayerOverlay } from '@/components/ShakaPlayerOverlay';
 import { StreamInfoModal } from '@/components/StreamInfoModal';
+import { useLiveViewers } from '@/hooks/use-live-viewers';
+import { topWatched } from '@/lib/live-viewers';
 import type {
   ChannelItem,
   ChannelsApiResponse,
@@ -39,6 +46,9 @@ export const Route = createFileRoute('/')({
 });
 
 const BATCH_SIZE = 120;
+const TELEGRAM_URL = 'https://t.me/+27i16q_PeVRmNzFl';
+const CONTINUE_LIMIT = 12;
+const TRENDING_LIMIT = 10;
 
 function readStorageList(key: string): string[] {
   if (typeof window === 'undefined') return [];
@@ -78,6 +88,9 @@ function IndexPage() {
   });
   const [relayModalOpen, setRelayModalOpen] = useState(false);
   const [relayDraft, setRelayDraft] = useState('');
+
+  const live = useLiveViewers(activeChannel?.id ?? null);
+  const viewerCounts = live.counts;
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -176,6 +189,11 @@ function IndexPage() {
       list.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortMode === 'hd') {
       list.sort((a, b) => Number(b.is_hd) - Number(a.is_hd) || a.name.localeCompare(b.name));
+    } else if (sortMode === 'viewers') {
+      list.sort(
+        (a, b) =>
+          (viewerCounts[b.id] ?? 0) - (viewerCounts[a.id] ?? 0) || a.name.localeCompare(b.name),
+      );
     } else if (sortMode === 'id') {
       list.sort(
         (a, b) => (parseInt(a.id, 10) || 999999) - (parseInt(b.id, 10) || 999999),
@@ -183,7 +201,7 @@ function IndexPage() {
     }
 
     return list;
-  }, [allChannels, libraryMode, favSet, recentSet, recentUids, hdOnly, activeGroup, searchQuery, sortMode]);
+  }, [allChannels, libraryMode, favSet, recentSet, recentUids, hdOnly, activeGroup, searchQuery, sortMode, viewerCounts]);
 
   useEffect(() => {
     setRenderedCount(BATCH_SIZE);
@@ -233,6 +251,52 @@ function IndexPage() {
   );
 
   const visibleChannels = filteredChannels.slice(0, renderedCount);
+
+  const continueChannels = useMemo(() => {
+    if (!recentUids.length || !allChannels.length) return [];
+    const byUid = new Map(allChannels.map((c) => [c.uid, c]));
+    const out: ChannelItem[] = [];
+    for (const uid of recentUids) {
+      const ch = byUid.get(uid);
+      if (ch) out.push(ch);
+      if (out.length >= CONTINUE_LIMIT) break;
+    }
+    return out;
+  }, [recentUids, allChannels]);
+
+  const trendingChannels = useMemo(() => {
+    const top = topWatched(viewerCounts, TRENDING_LIMIT);
+    if (!top.length || !allChannels.length) return [];
+    const byId = new Map<string, ChannelItem>();
+    for (const c of allChannels) if (!byId.has(c.id)) byId.set(c.id, c);
+    const out: { channel: ChannelItem; viewers: number }[] = [];
+    for (const [id, viewers] of top) {
+      const channel = byId.get(id);
+      if (channel) out.push({ channel, viewers });
+    }
+    return out;
+  }, [viewerCounts, allChannels]);
+
+  const playRandomChannel = () => {
+    const pool = filteredChannels.length ? filteredChannels : allChannels;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (!pick) {
+      toast.error('No channels to pick from');
+      return;
+    }
+    handlePlayChannel(pick);
+    toast.success(`Playing ${pick.name}`);
+  };
+
+  const clearHistory = () => {
+    setRecentUids([]);
+    try {
+      localStorage.removeItem('plugxjio_ts_recent');
+    } catch {
+      /* ignore */
+    }
+    toast.info('Watch history cleared');
+  };
 
   const viewTitles: Record<LibraryMode, string> = {
     all: 'All Channels',
@@ -326,6 +390,17 @@ function IndexPage() {
               </span>
             </div>
 
+            <a
+              href={TELEGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Join our Telegram"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#29a9eb66] bg-[#29a9eb24] px-3 py-2 text-xs font-bold text-[#6fd0ff] transition-colors hover:border-[#29a9eb] hover:bg-[#29a9eb] hover:text-white"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Join Telegram</span>
+            </a>
+
             <button
               type="button"
               onClick={() => {
@@ -372,6 +447,25 @@ function IndexPage() {
             mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
+          <a
+            href={TELEGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mb-2 flex items-center gap-3 rounded-2xl border border-[#29a9eb66] bg-gradient-to-br from-[#29a9eb33] to-[#0c0c1b] px-3 py-3 transition-colors hover:border-[#29a9eb]"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#29a9eb] text-white shadow-[0_0_16px_rgba(41,169,235,0.45)]">
+              <Send className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-extrabold text-white">
+                Join our Telegram
+              </span>
+              <span className="block truncate text-[11px] font-semibold text-[#7b7eb8]">
+                Updates &amp; new channels
+              </span>
+            </span>
+          </a>
+
           <div className="px-2.5 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-[1.5px] text-[#464875]">
             Library
           </div>
@@ -492,6 +586,16 @@ function IndexPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={playRandomChannel}
+                title="Play a random channel"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#00ddff44] bg-[#00ddff18] px-3 py-1.5 text-xs font-bold text-[#00ddff] transition-colors hover:border-[#00ddff] hover:text-white"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                Surprise Me
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setHdOnly((v) => !v)}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
                   hdOnly
@@ -510,6 +614,7 @@ function IndexPage() {
                 <option value="default">API Order</option>
                 <option value="name">Name (A-Z)</option>
                 <option value="hd">HD First</option>
+                <option value="viewers">Most Watched</option>
                 <option value="id">Channel ID</option>
               </select>
 
@@ -527,6 +632,119 @@ function IndexPage() {
               </button>
             </div>
           </div>
+
+          {/* TRENDING NOW */}
+          <section className="mb-3.5 rounded-2xl border border-[#ff22444d] bg-gradient-to-r from-[#ff224414] to-[#0c0c1bd4] px-3.5 py-3">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-extrabold text-white">
+                <Flame className="h-3.5 w-3.5 text-[#ff4b68]" />
+                Trending Now
+              </h2>
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00ff8844] bg-[#00ff8814] px-2.5 py-1 text-[#00ff88]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00ff88]" />
+                  {live.online} online
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ff224455] bg-[#ff224418] px-2.5 py-1 text-[#ff4b68]">
+                  <Eye className="h-3 w-3" />
+                  {live.watching} watching
+                </span>
+              </div>
+            </div>
+            {trendingChannels.length === 0 ? (
+              <p className="text-xs text-[#7b7eb8]">
+                Nobody is watching right now. Start a channel and it shows up here live.
+              </p>
+            ) : (
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {trendingChannels.map(({ channel: ch, viewers }, i) => (
+                  <button
+                    key={ch.uid}
+                    type="button"
+                    onClick={() => handlePlayChannel(ch)}
+                    title={ch.name}
+                    className="flex w-[210px] shrink-0 items-center gap-2.5 rounded-xl border border-[#1a1a34] bg-[#090914] px-2.5 py-2 text-left transition-colors hover:border-[#ff2244]"
+                  >
+                    <span className="w-5 shrink-0 text-center font-mono text-sm font-black text-[#ff4b68]">
+                      {i + 1}
+                    </span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#272748] bg-[#0d0d1d] p-1">
+                      {ch.logo ? (
+                        <img
+                          src={ch.logo}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span className="font-mono text-[11px] font-black text-[#00ddff]">
+                          {ch.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-extrabold text-white">
+                        {ch.name}
+                      </span>
+                      <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold text-[#ff4b68]">
+                        <Eye className="h-3 w-3" />
+                        {viewers} watching
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* CONTINUE WATCHING */}
+          {continueChannels.length > 0 && libraryMode !== 'recent' && (
+            <section className="mb-3.5 rounded-2xl border border-[#1a1a34] bg-[#0c0c1bd4] px-3.5 py-3">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-extrabold text-white">
+                  <History className="h-3.5 w-3.5 text-[#00ddff]" />
+                  Continue Watching
+                </h2>
+                <button
+                  type="button"
+                  onClick={clearHistory}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1a1a34] bg-[#121226] px-2.5 py-1 text-[11px] font-bold text-[#7b7eb8] transition-colors hover:border-[#ff2244] hover:text-white"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear history
+                </button>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {continueChannels.map((ch) => (
+                  <button
+                    key={ch.uid}
+                    type="button"
+                    onClick={() => handlePlayChannel(ch)}
+                    title={ch.name}
+                    className="flex w-[92px] shrink-0 flex-col items-center gap-1.5 rounded-xl border border-[#1a1a34] bg-[#090914] px-2 py-2.5 transition-colors hover:border-[#00ddff]"
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg border border-[#272748] bg-[#0d0d1d] p-1">
+                      {ch.logo ? (
+                        <img
+                          src={ch.logo}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span className="font-mono text-[11px] font-black text-[#00ddff]">
+                          {ch.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </span>
+                    <span className="w-full truncate text-center text-[11px] font-bold text-[#e2e5ff]">
+                      {ch.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* GROUP CHIPS */}
           <div className="mb-3.5 flex gap-1.5 overflow-x-auto pb-2">
@@ -584,6 +802,7 @@ function IndexPage() {
                   channel={ch}
                   isFavorite={favSet.has(ch.uid)}
                   isPlaying={activeChannel?.uid === ch.uid}
+                  viewers={viewerCounts[ch.id] ?? 0}
                   listView={listView}
                   onPlay={handlePlayChannel}
                   onToggleFav={toggleFavorite}
@@ -692,6 +911,7 @@ function IndexPage() {
         channel={activeChannel}
         channelsPool={filteredChannels.length ? filteredChannels : allChannels}
         isFavorite={activeChannel ? favSet.has(activeChannel.uid) : false}
+        viewers={activeChannel ? (viewerCounts[activeChannel.id] ?? 0) : 0}
         relayUrl={relayUrl}
         onClose={() => setActiveChannel(null)}
         onSelectChannel={handlePlayChannel}

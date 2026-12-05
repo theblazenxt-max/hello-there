@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Eye,
   Info,
   List,
   Maximize2,
@@ -21,6 +22,7 @@ interface ShakaPlayerOverlayProps {
   channel: ChannelItem | null;
   channelsPool: ChannelItem[];
   isFavorite: boolean;
+  viewers: number;
   relayUrl?: string;
   onClose: () => void;
   onSelectChannel: (ch: ChannelItem) => void;
@@ -85,6 +87,7 @@ export function ShakaPlayerOverlay({
   channel,
   channelsPool,
   isFavorite,
+  viewers,
   relayUrl,
   onClose,
   onSelectChannel,
@@ -804,6 +807,15 @@ export function ShakaPlayerOverlay({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <span
+            title={`${viewers} watching now`}
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[#ff224455] bg-[#ff224424] px-2.5 font-mono text-xs font-bold text-white"
+          >
+            <Eye className="h-3.5 w-3.5 text-[#ff4b68]" />
+            {viewers}
+            <span className="hidden sm:inline">watching</span>
+          </span>
+
           <button
             type="button"
             onClick={() => onToggleFavorite(channel.uid)}
