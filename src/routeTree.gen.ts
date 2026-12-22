@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
-import { Route as ApiChannelsRouteImport } from './routes/api/channels'
 import { Route as ApiPlaylistRouteImport } from './routes/api/playlist'
 import { Route as ApiProxyRouteImport } from './routes/api/proxy'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
@@ -31,11 +30,6 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const ApiChannelsRoute = ApiChannelsRouteImport.update({
-  id: '/api/channels',
-  path: '/api/channels',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPlaylistRoute = ApiPlaylistRouteImport.update({
   id: '/api/playlist',
@@ -61,7 +55,6 @@ const ApiPublicProxyRoute = ApiPublicProxyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRouteWithChildren
-  '/api/channels': typeof ApiChannelsRoute
   '/api/playlist': typeof ApiPlaylistRoute
   '/api/proxy': typeof ApiProxyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -69,7 +62,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRouteWithChildren
-  '/api/channels': typeof ApiChannelsRoute
   '/api/playlist': typeof ApiPlaylistRoute
   '/api/proxy': typeof ApiProxyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -80,7 +72,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
-  '/api/channels': typeof ApiChannelsRoute
   '/api/playlist': typeof ApiPlaylistRoute
   '/api/proxy': typeof ApiProxyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -92,7 +83,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
-    | '/api/channels'
     | '/api/playlist'
     | '/api/proxy'
     | '/auth/callback'
@@ -100,7 +90,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
-    | '/api/channels'
     | '/api/playlist'
     | '/api/proxy'
     | '/auth/callback'
@@ -110,7 +99,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/auth'
-    | '/api/channels'
     | '/api/playlist'
     | '/api/proxy'
     | '/auth/callback'
@@ -121,7 +109,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
-  ApiChannelsRoute: typeof ApiChannelsRoute
   ApiPlaylistRoute: typeof ApiPlaylistRoute
   ApiProxyRoute: typeof ApiProxyRoute
   ApiPublicProxyRoute: typeof ApiPublicProxyRoute
@@ -149,13 +136,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/api/channels': {
-      id: '/api/channels'
-      path: '/api/channels'
-      fullPath: '/api/channels'
-      preLoaderRoute: typeof ApiChannelsRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/api/playlist': {
       id: '/api/playlist'
@@ -212,7 +192,6 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
-  ApiChannelsRoute: ApiChannelsRoute,
   ApiPlaylistRoute: ApiPlaylistRoute,
   ApiProxyRoute: ApiProxyRoute,
   ApiPublicProxyRoute: ApiPublicProxyRoute,

@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import type { ChannelsApiResponse } from '@/types/tv';
+import { getChannelsFeed } from '@/lib/channels.functions';
 
 async function authorizedChannelFetch(path: string): Promise<Response> {
   const {
