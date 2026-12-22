@@ -15,6 +15,9 @@
  *   - SSRF guard blocking loopback/private/link-local targets
  */
 
+import { requireChannelApiAuth } from './channel-api-auth.server';
+import { privateApiHeaders } from './api-security';
+
 export const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
@@ -85,13 +88,7 @@ export function hostRefusal(host: string): string | null {
 
 export function corsHeaders(): Record<string, string> {
   return {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
-    'Access-Control-Allow-Headers': '*',
-    'Access-Control-Expose-Headers':
-      'Content-Length, Content-Range, X-Proxy-Final-Url, X-Final-URL, X-Proxy-Upstream, X-Proxy-Ms',
-    'Access-Control-Max-Age': '86400',
-    'Timing-Allow-Origin': '*',
+    ...privateApiHeaders,
   };
 }
 
@@ -254,6 +251,8 @@ function indianForwardedIp(request: Request): string | null {
 }
 
 export async function handleProxy(request: Request): Promise<Response> {
+  const authRefusal = await requireChannelApiAuth(request);
+  if (authRefusal) return authRefusal;
   const started = Date.now();
   const reqUrl = new URL(request.url);
   const p = reqUrl.searchParams;
@@ -272,7 +271,7 @@ export async function handleProxy(request: Request): Promise<Response> {
   } catch {
     return new Response('Invalid url', { status: 400, headers: corsHeaders() });
   }
-  if (!/^https?:$/.test(targetUrl.protocol)) {
+  if (!/^https?:$/.test(targetUrl.protocol) || targetUrl.username || targetUrl.password) {
     return new Response('Only http(s) targets', { status: 400, headers: corsHeaders() });
   }
   const refusal = hostRefusal(targetUrl.hostname);
@@ -385,7 +384,7 @@ export async function handleProxy(request: Request): Promise<Response> {
           const loc = res.headers.get('location');
           if (res.status >= 300 && res.status < 400 && loc) {
             const next = new URL(loc, currentUrl);
-            if (hostRefusal(next.hostname)) {
+            if (!/^https?:$/.test(next.protocol) || next.username || next.password || hostRefusal(next.hostname)) {
               return new Response('Redirect to blocked host', {
                 status: 403,
                 headers: corsHeaders(),
@@ -459,26 +458,6 @@ export async function handleProxy(request: Request): Promise<Response> {
   const mode = (p.get('mode') || 'auto').toLowerCase();
   const rawPass = p.get('raw') === '1' || mode === 'raw';
 
-  if (p.get('debug') === '1') {
-    return new Response(
-      JSON.stringify(
-        {
-          target: targetUrl.toString(),
-          finalUrl: currentUrl.toString(),
-          redirects: hops,
-          status: upstream.status,
-          ms: Date.now() - started,
-          forwardedIndianIp: inIp,
-          sentHeaders: Object.fromEntries(headers.entries()),
-          upstreamHeaders: Object.fromEntries(upstream.headers.entries()),
-        },
-        null,
-        2,
-      ),
-      { status: 200, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
-    );
-  }
-
   if (!upstream.ok && upstream.status !== 206 && upstream.status !== 304) {
     const body = await upstream.text().catch(() => '');
     return new Response(body.slice(0, 4000) || `Upstream ${upstream.status}`, {
@@ -526,7 +505,7 @@ export async function handleProxy(request: Request): Promise<Response> {
       headers: {
         ...corsHeaders(),
         'Content-Type': ct,
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'no-store, private',
         'X-Proxy-Final-Url': currentUrl.toString(),
         'X-Final-URL': currentUrl.toString(),
         'X-Proxy-Ms': String(Date.now() - started),
@@ -544,6 +523,7 @@ export async function handleProxy(request: Request): Promise<Response> {
     outHeaders.set(k, v);
   });
   for (const [k, v] of Object.entries(corsHeaders())) outHeaders.set(k, v);
+  outHeaders.delete('set-cookie');
   if (isDash) outHeaders.set('Content-Type', 'application/dash+xml');
   else if (isHls) outHeaders.set('Content-Type', 'application/vnd.apple.mpegurl');
   outHeaders.set('X-Proxy-Final-Url', currentUrl.toString());
@@ -565,6 +545,6 @@ export function proxyHandlers() {
     PATCH: any,
     DELETE: any,
     HEAD: any,
-    OPTIONS: async () => new Response(null, { status: 204, headers: corsHeaders() }),
+    OPTIONS: any,
   };
 }

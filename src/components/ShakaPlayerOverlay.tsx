@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import type { ShakaPlayerInstance, ShakaUiOverlay } from '@/types/shaka';
 import type { ChannelItem, ZoomMode } from '@/types/tv';
+import { supabase } from '@/integrations/supabase/client';
 
 interface ShakaPlayerOverlayProps {
   channel: ChannelItem | null;
@@ -428,9 +429,20 @@ export function ShakaPlayerOverlay({
       const customRelay = (relayUrl || '').trim();
 
       const net = player.getNetworkingEngine();
-      net.registerRequestFilter((_type, request) => {
+      const authorizeProxy = async (request: { headers: Record<string, string> }) => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error('Sign in again to continue playback.');
+        request.headers['Authorization'] = `Bearer ${session.access_token}`;
+      };
+      net.registerRequestFilter(async (_type, request) => {
         const uri = request.uris[0] ?? '';
-        if (!uri || uri.includes('/api/public/proxy') || uri.includes('/api/proxy')) return;
+        if (!uri) return;
+        const parsed = new URL(uri, window.location.origin);
+        if (parsed.origin === window.location.origin &&
+            ['/api/public/proxy', '/api/proxy'].includes(parsed.pathname)) {
+          await authorizeProxy(request);
+          return;
+        }
         if (customRelay && uri.startsWith(customRelay)) return;
         if (!/^https?:\/\//i.test(uri)) return;
 
@@ -447,6 +459,7 @@ export function ShakaPlayerOverlay({
           request.uris[0] = `${customRelay}${sep}ck=${encodeURIComponent(rawCkVal)}${uaParam}&url=${encodeURIComponent(uri)}`;
         } else {
           request.uris[0] = `/api/public/proxy?raw=1${cookieParam}${uaParam}&u=${encodeURIComponent(uri)}`;
+          await authorizeProxy(request);
         }
       });
 

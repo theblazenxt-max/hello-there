@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import {
   Download,
   Eye,
@@ -31,6 +31,8 @@ import { ShakaPlayerOverlay } from '@/components/ShakaPlayerOverlay';
 import { StreamInfoModal } from '@/components/StreamInfoModal';
 import { useLiveViewers } from '@/hooks/use-live-viewers';
 import { topWatched } from '@/lib/live-viewers';
+import { fetchChannelsFeed, fetchPlaylist } from '@/lib/channel-api';
+import { supabase } from '@/integrations/supabase/client';
 import type {
   ChannelItem,
   ChannelsApiResponse,
@@ -40,7 +42,14 @@ import type {
 
 export const Route = createFileRoute('/_authenticated/')({
   head: () => ({
-    meta: [{ title: 'PlugxJio Web — Live TV Control Center' }],
+    meta: [
+      { title: 'PlugxJio Web — Live TV Control Center' },
+      { name: 'description', content: 'Watch your live channels securely with PlugxJio.' },
+      { property: 'og:title', content: 'PlugxJio Web — Live TV Control Center' },
+      { property: 'og:description', content: 'Watch your live channels securely with PlugxJio.' },
+      { property: 'og:type', content: 'website' },
+      { name: 'twitter:card', content: 'summary' },
+    ],
   }),
   component: IndexPage,
 });
@@ -61,6 +70,15 @@ function readStorageList(key: string): string[] {
 }
 
 function IndexPage() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const signOut = async () => {
+    setActiveChannel(null);
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    await navigate({ to: '/auth', search: { redirect: '/' }, replace: true });
+  };
   const [libraryMode, setLibraryMode] = useState<LibraryMode>('all');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,10 +115,7 @@ function IndexPage() {
 
   const { data, isLoading, refetch } = useQuery<ChannelsApiResponse>({
     queryKey: ['channels-feed'],
-    queryFn: async () => {
-      const r = await fetch('/api/channels');
-      return (await r.json()) as ChannelsApiResponse;
-    },
+    queryFn: () => fetchChannelsFeed(),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -112,8 +127,7 @@ function IndexPage() {
   const forceSyncApi = async () => {
     setSyncingForce(true);
     try {
-      const r = await fetch('/api/channels?refresh=1');
-      const fresh = (await r.json()) as ChannelsApiResponse;
+      const fresh = await fetchChannelsFeed(true);
       if (fresh.ok) {
         await refetch();
         toast.success(`Synced ${fresh.channels.length} channels from API!`);
@@ -309,13 +323,25 @@ function IndexPage() {
   const viewHeading =
     viewTitles[libraryMode] + (activeGroup !== 'all' ? ` \u2022 ${activeGroup}` : '');
 
-  const downloadM3u = () => {
+  const downloadM3u = async () => {
     const params = new URLSearchParams();
     if (activeGroup !== 'all') params.set('group', activeGroup);
     if (hdOnly || libraryMode === 'hd') params.set('hd', '1');
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
-    window.location.href = `/api/playlist?${params.toString()}`;
-    toast.success('Downloading M3U playlist...');
+    try {
+      const blob = await fetchPlaylist(params);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'plugxjio.m3u';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      toast.success('Downloading M3U playlist...');
+    } catch {
+      toast.error('Could not download playlist. Please check your sign-in.');
+    }
   };
 
   return (
@@ -381,6 +407,10 @@ function IndexPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => void signOut()}
+              className="rounded-xl border border-border px-3 py-2 text-xs font-bold">
+              Sign out
+            </button>
             <div className="hidden items-center gap-2 rounded-full border border-[#00ff8844] bg-[#00ff8814] px-3 py-1.5 text-xs font-bold text-[#00ff88] md:flex">
               <span className="h-2 w-2 animate-pulse rounded-full bg-[#00ff88] shadow-[0_0_8px_#00ff88]" />
               <span>

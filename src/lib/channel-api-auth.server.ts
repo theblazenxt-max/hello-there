@@ -1,12 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
+import { channelRequestRefusal, privateApiHeaders } from './api-security';
 
-const PRIVATE_HEADERS = {
-  'Cache-Control': 'no-store, private',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'X-Content-Type-Options': 'nosniff',
-  Vary: 'Authorization, Cookie, Sec-Fetch-Site',
-};
+const PRIVATE_HEADERS = privateApiHeaders;
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
@@ -49,10 +45,8 @@ function authError(status: 401 | 403 | 500, message: string): Response {
  * UI route guards alone do not protect API routes.
  */
 export async function requireChannelApiAuth(request: Request): Promise<Response | null> {
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite && fetchSite !== 'same-origin') {
-    return authError(403, 'Cross-site access is not allowed');
-  }
+  const refusal = channelRequestRefusal(request);
+  if (refusal) return refusal;
 
   const authorization = request.headers.get('authorization') ?? '';
   if (!authorization.startsWith('Bearer ')) {
@@ -83,8 +77,8 @@ export async function requireChannelApiAuth(request: Request): Promise<Response 
     },
   });
 
-  const { data, error } = await supabase.auth.getClaims(token);
-  if (error || !data?.claims.sub) {
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user || data.user.is_anonymous) {
     return authError(401, 'Your session is invalid or has expired');
   }
 

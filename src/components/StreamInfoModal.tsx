@@ -97,7 +97,7 @@ export function StreamInfoModal({ channel, onClose, onPlay }: StreamInfoModalPro
             onCopy={() => copyField(channel.mpd_url, 'Stream URL')}
           />
           <FieldRow
-            label="Indian CDN Proxy Link (/api/public/proxy)"
+            label="Protected proxy link (requires app sign-in; direct access blocked)"
             value={proxiedUrl}
             colorClass="text-[#00ddff]"
             onCopy={() => copyField(proxiedUrl, 'Proxy URL')}
