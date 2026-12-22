@@ -38,7 +38,7 @@ import type {
   SortMode,
 } from '@/types/tv';
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_authenticated/')({
   head: () => ({
     meta: [{ title: 'PlugxJio Web — Live TV Control Center' }],
   }),
