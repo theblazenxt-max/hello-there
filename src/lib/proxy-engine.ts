@@ -79,8 +79,18 @@ const PRIVATE_RE =
   /^(localhost|.*\.local|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|\[?f[cd][0-9a-f]{2}:)/i;
 
 export function hostRefusal(host: string): string | null {
-  const h = host.toLowerCase();
-  if (!h || PRIVATE_RE.test(h)) return 'Target host is not routable';
+  let h = host.toLowerCase().replace(/\.$/, '');
+  try {
+    h = new URL(`http://${h}`).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return 'Target host is not routable';
+  }
+  // CDN targets use DNS names. Reject IP literals, including alternate numeric
+  // IPv4 spellings and IPv4-mapped IPv6, instead of an incomplete private-IP list.
+  if (!h || PRIVATE_RE.test(h) || h.includes(':') || /^\d+(\.\d+){3}$/.test(h) ||
+      suffixMatch(h, ['localhost', 'local', 'internal', 'home.arpa'])) {
+    return 'Target host is not routable';
+  }
   const allow = configuredAllowlist();
   if (allow.length && !suffixMatch(h, allow)) return 'Host not allowed';
   return null;
@@ -253,6 +263,11 @@ function indianForwardedIp(request: Request): string | null {
 export async function handleProxy(request: Request): Promise<Response> {
   const authRefusal = await requireChannelApiAuth(request);
   if (authRefusal) return authRefusal;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method not allowed', {
+      status: 405, headers: { ...corsHeaders(), Allow: 'GET, HEAD' },
+    });
+  }
   const started = Date.now();
   const reqUrl = new URL(request.url);
   const p = reqUrl.searchParams;
@@ -426,7 +441,7 @@ export async function handleProxy(request: Request): Promise<Response> {
   }
 
   if (!upstream) {
-    return new Response('Upstream failed: ' + (lastError || 'unknown'), {
+    return new Response('Stream service is temporarily unavailable', {
       status: 502,
       headers: { ...corsHeaders(), 'Content-Type': 'text/plain' },
     });

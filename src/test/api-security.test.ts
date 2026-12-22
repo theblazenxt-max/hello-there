@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { channelRequestRefusal, retiredChannelsEndpoint } from '@/lib/api-security';
-import { handleProxy } from '@/lib/proxy-engine';
+import { handleProxy, hostRefusal } from '@/lib/proxy-engine';
 import { requireChannelApiAuth } from '@/lib/channel-api-auth.server';
 
 describe('Channel access security', () => {
@@ -34,5 +34,12 @@ describe('Channel access security', () => {
       expect(response.status).toBe(401);
       expect(response.headers.has('access-control-allow-origin')).toBe(false);
     }
+  });
+  it('blocks private infrastructure and alternate IP encodings', () => {
+    for (const host of ['localhost.', 'sub.localhost', 'metadata.internal',
+      '127.0.0.1', '2130706433', '0x7f000001', '[::1]', '[::ffff:127.0.0.1]', '100.100.100.200']) {
+      expect(hostRefusal(host), host).toBeTruthy();
+    }
+    expect(hostRefusal('jiotvmblive.cdn.jio.com')).toBeNull();
   });
 });
